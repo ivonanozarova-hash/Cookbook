@@ -1,9 +1,21 @@
 # Cookbook
 
-Osobní kuchařka v češtině, vínová a krémová. Mobilní a desktopové rozhraní.
+Osobní kuchařka v češtině, vínová a krémová. Bez dalšího účtu či externí databáze.
 
-## Spuštění
-Aplikace je statická: otevřete `index.html` přes lokální HTTP server nebo HTTPS hosting. Pro synchronizaci založte vlastní Supabase projekt, spusťte SQL z `supabase.sql`, vytvořte si uživatelský účet v Authentication a v aplikaci vyplňte URL projektu a veřejný publishable/anon klíč. Nikdy nepoužívejte service_role klíč. Pro soukromou kuchařku vypněte veřejné registrace po vytvoření účtu. Recepty jsou izolované pomocí RLS. Bez přihlášení je k dispozici místní režim se zálohou JSON; místní a cloudová data jsou oddělená. Přenos lze provést exportem a importem.
+## Bezplatné nasazení
+1. V nastavení repozitáře Cookbook změňte viditelnost na Public. Repozitář obsahuje pouze kód, nikdy do něj nevkládejte recepty ani přístupové klíče.
+2. Settings → Pages → Deploy from a branch → main → / (root) → Save.
+3. Po nasazení otevřete https://ivonanozarova-hash.github.io/Cookbook/ v Safari a z nabídky sdílení přidejte na plochu. První načtení vyžaduje internet; po instalaci service workeru může aplikace fungovat offline.
+4. Recepty a fotografie jsou uloženy v IndexedDB v konkrétním prohlížeči/instalaci. Smazání dat webu může odstranit recepty. Export JSON je dostupný v nabídce Účet a záloha.
+
+## Soukromé zálohy na GitHubu (volitelné)
+1. Založte u stejného účtu soukromý repozitář Cookbook-data a inicializujte jej pomocí Add README.
+2. V GitHub Settings → Developer settings → Personal access tokens → Fine-grained tokens vytvořte token s omezenou platností, přístupem pouze k Cookbook-data a Repository permissions → Contents: Read and write (Metadata: Read).
+3. Token vložte pouze do důvěryhodné nasazené aplikace, do pole Účet a záloha. Token se nepersistuje a po použití se pole vymaže. Neposílejte jej v chatu ani do repozitáře. Pokud je kompromitován, ihned jej zrušte.
+4. Zálohovat na GitHub uloží snapshot receptů po jednotlivých souborech a jedním commitem. Nezměněné soubory se znovu neposílají. Aplikace ověří, že cílový repozitář je soukromý. Staré verze zůstávají v historii.
+5. Obnovit z GitHubu stáhne aktuální snapshot a po potvrzení nahradí místní sbírku. Před obnovou je vhodné exportovat místní data. Mezi zařízeními nejde o automatickou synchronizaci; před zálohou z jiného zařízení vždy ověřte, že máte nejnovější recepty.
+
+Fotografie se zmenšují na nejvýše 1000 px delší strany. Přepočet porcí funguje pro množství zapsaná číslem na začátku řádku, ne pro všechny zlomky a slovní množství. GitHub a prohlížeče mají limity úložiště; doporučujeme i nezávislý export JSON do Souborů.
 
 ## Stav
-První verze: správa receptů, kategorie, vyhledávání, oblíbené, hodnocení, fotografie, nutriční údaje, export/import a přepočet porcí u číselných množství. Cloud vyžaduje vlastní konfiguraci a ověření po nasazení.
+Zdrojový kód připraven; nasazení a praktický test na iPhonu a s reálným GitHub tokenem jsou ještě potřeba. Před ostrým používáním ověřte uložení, offline režim a obnovu z testovací zálohy.

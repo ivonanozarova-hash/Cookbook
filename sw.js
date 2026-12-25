@@ -1,4 +1,33 @@
-const CACHE='cookbook-shell-v3';const SHELL=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./icon.svg'];
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(p=>new Request(p,{cache:'reload'}))))));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('cookbook-shell-')&&k!==CACHE).map(k=>caches.delete(k))))));
-self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==self.location.origin||!u.href.startsWith(self.registration.scope))return;const shell=SHELL.some(p=>new URL(p,self.registration.scope).href===u.href);if(e.request.mode==='navigate'){e.respondWith(fetch(e.request).catch(()=>caches.match(new URL('./index.html',self.registration.scope).href)));}else if(shell){e.respondWith(caches.match(e.request).then(c=>c||fetch(e.request)));}});
+const CACHE='cookbook-shell-v4';
+const SHELL=['./','./index.html','./style.css','./app.js?v=4','./manifest.webmanifest','./icon.svg'];
+self.addEventListener('install',event=>{
+  event.waitUntil((async()=>{
+    const cache=await caches.open(CACHE);
+    await cache.addAll(SHELL.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})));
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener('activate',event=>{
+  event.waitUntil((async()=>{
+    const keys=await caches.keys();
+    await Promise.all(keys.filter(key=>key.startsWith('cookbook-shell-')&&key!==CACHE).map(key=>caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+self.addEventListener('fetch',event=>{
+  const url=new URL(event.request.url);
+  if(event.request.method!=='GET'||url.origin!==self.location.origin||!url.href.startsWith(self.registration.scope))return;
+  if(event.request.mode==='navigate'){
+    event.respondWith((async()=>{
+      try{const response=await fetch(event.request,{cache:'no-cache'});if(response.ok)return response;throw Error('offline');}
+      catch{return (await caches.match(new URL('./index.html',self.registration.scope).href))||Response.error();}
+    })());
+    return;
+  }
+  if(SHELL.some(path=>new URL(path,self.registration.scope).href===url.href)){
+    event.respondWith((async()=>{
+      try{const response=await fetch(event.request,{cache:'no-cache'});if(response.ok){const cache=await caches.open(CACHE);await cache.put(event.request,response.clone());return response;}throw Error('offline');}
+      catch{return (await caches.match(event.request))||Response.error();}
+    })());
+  }
+});

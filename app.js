@@ -1,3 +1,4 @@
+import {equal,reconcile,validate} from './sync.js'
 'use strict';
 const $=id=>document.getElementById(id);
 const categories=['Snídaně','Svačiny','Obědy','Večeře','Dezerty','Polévky','Pečivo','Ostatní'];
@@ -12,8 +13,6 @@ function validRecipe(r){if(!r||typeof r.title!=='string'||!r.title.trim()||!cate
 
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open('cookbook-v2',1);req.onupgradeneeded=()=>req.result.createObjectStore('library');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Zavřete ostatní okna kuchařky.'));});}
 function readDB(){return new Promise((resolve,reject)=>{const req=db.transaction('library').objectStore('library').get('recipes');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-async function persistLocal(next){if(!db)throw Error('Místní úložiště není dostupné.');await new Promise((resolve,reject)=>{const tx=db.transaction('library','readwrite');tx.objectStore('library').put(next,'recipes');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('Zápis zrušen'));});recipes=next;render();scheduleSync();}
-function status(){$('githubBackup').textContent='Synchronizovat s GitHubem';$('githubRestore').textContent='Doplnit z GitHubu';if(!activeToken)$('status').textContent='Místní úložiště';$('accountStatus').textContent='Recepty jsou uložené v tomto zařízení. Pravidelně je zálohujte.';}
 async function put(r){await persistLocal([r,...recipes.filter(x=>x.id!==r.id)]);}
 async function remove(r){if(busy||!confirm('Opravdu smazat recept „'+r.title+'“?'))return;busy=true;try{await persistLocal(recipes.filter(x=>x.id!==r.id));$('detail').close();}catch(e){alert('Smazání se nezdařilo: '+e.message);}finally{busy=false;}}
 function filterNumber(id){const input=$(id);if(!input||input.value.trim()===''||!Number.isFinite(input.valueAsNumber)||input.valueAsNumber<0)return null;return input.valueAsNumber;}
@@ -36,126 +35,115 @@ $('add').onclick=()=>edit();$('search').oninput=render;$('sort').onchange=render
 $('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({version:1,recipes},null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='cookbook-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
 $('import').onchange=async()=>{const f=$('import').files[0];if(!f)return;if(busy){$('import').value='';return;}busy=true;try{if(f.size>100000000)throw Error('Soubor je příliš velký');const parsed=JSON.parse(await f.text()), incoming=Array.isArray(parsed)?parsed:parsed.recipes;if(!Array.isArray(incoming))throw Error('Neplatná záloha');const byId=new Map();for(const raw of incoming){const r=validRecipe(raw);if(!byId.has(r.id))byId.set(r.id,r);}const existing=new Set(recipes.map(r=>r.id));const fresh=[...byId.values()].filter(r=>!existing.has(r.id));let count=0;const next=recipes.map(r=>{const added=byId.get(r.id);if(!r.photo&&added?.photo){count++;return {...r,photo:added.photo,updated:new Date().toISOString()};}return r;});if(!fresh.length&&!count){$('accountError').textContent='Sbírka již obsahuje všechny recepty a dostupné fotografie.';return;}if(!confirm('Přidat '+fresh.length+' nových receptů a doplnit '+count+' chybějících fotografií? Stávající recepty a vlastní fotografie zůstanou zachovány.'))return;await persistLocal([...next,...fresh]);$('accountError').textContent='Přidáno '+fresh.length+' receptů, doplněno '+count+' fotografií.';}catch(e){$('accountError').textContent='Import se nezdařil: '+e.message;}finally{busy=false;$('import').value='';}};
 
-const encoder=new TextEncoder(), decoder=new TextDecoder();
 function gitMessage(t){$('accountError').textContent=t;}
-async function gitContext(token){const base='https://api.github.com/repos/ivonanozarova-hash/Cookbook-data';async function api(path,method='GET',body){const r=await fetch(base+path,{method,headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',redirect:'error'});if(!r.ok){let msg='HTTP '+r.status;try{const e=await r.json();msg+=': '+e.message;}catch{}throw Error(msg);}return r.json();}
-const repo=await api('');if(repo.private!==true||repo.full_name.toLowerCase()!=='ivonanozarova-hash/cookbook-data')throw Error('Zálohovací repozitář musí být soukromý Cookbook-data.');const branch=repo.default_branch;const ref=await api('/git/ref/heads/'+encodeURIComponent(branch));const head=ref.object.sha;const commit=await api('/git/commits/'+head);const root=await api('/git/trees/'+commit.tree.sha);if(root.truncated)throw Error('Příliš velký repozitář.');const entry=root.tree.find(x=>x.path==='backup');if(entry&&entry.type!=='tree')throw Error('Cesta backup není složka.');const previous=entry?await api('/git/trees/'+entry.sha):null;if(previous?.truncated)throw Error('Příliš velká záloha.');return {api,branch,head,root:commit.tree.sha,entry,previous};}
-async function blobText(api,sha){const b=await api('/git/blobs/'+sha);if(b.encoding!=='base64')throw Error('Nepodporovaný formát zálohy.');return decoder.decode(Uint8Array.from(atob(b.content.replace(/\s/g,'')),c=>c.charCodeAt(0)));}
-async function gitHash(content){const b=encoder.encode(content),h=encoder.encode('blob '+b.length+'\0'),all=new Uint8Array(h.length+b.length);all.set(h);all.set(b,h.length);return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',all)),n=>n.toString(16).padStart(2,'0')).join('');}
-async function backup(g,merged=null){const {api,branch,head,root,entry,previous}=g;if(!merged&&!confirm('Uložit aktuální sbírku ('+recipes.length+' receptů) jako novou zálohu? Starší verze zůstane v historii GitHubu. Pokud máte novější recepty v jiném zařízení, nejprve je exportujte nebo obnovte.'))return;const old=new Set((previous?.tree||[]).filter(x=>x.type==='blob').map(x=>x.sha));const entries=[];const snapshot=(merged||recipes).slice().sort((a,b)=>a.id.localeCompare(b.id));const files=[...snapshot.map(r=>({path:r.id+'.json',content:JSON.stringify(r)})),{path:'manifest.json',content:JSON.stringify({version:1,ids:snapshot.map(r=>r.id)})}];let i=0;for(const f of files){gitMessage('Připravuji zálohu '+(++i)+' / '+files.length);const sha=await gitHash(f.content);if(!old.has(sha)){const b=await api('/git/blobs','POST',{content:f.content,encoding:'utf-8'});if(b.sha!==sha)throw Error('Nesouhlasí kontrolní součet souboru.');}entries.push({path:f.path,mode:'100644',type:'blob',sha});}
-const tree=await api('/git/trees','POST',{tree:entries});if(entry?.sha===tree.sha){gitMessage('Záloha je již aktuální.');return;}const next=await api('/git/trees','POST',{base_tree:root,tree:[{path:'backup',mode:'040000',type:'tree',sha:tree.sha}]});const c=await api('/git/commits','POST',{message:'Cookbook backup '+new Date().toISOString(),tree:next.sha,parents:[head]});await api('/git/refs/heads/'+encodeURIComponent(branch),'PATCH',{sha:c.sha,force:false});gitMessage('Záloha dokončena: '+snapshot.length+' receptů.');}
-
-const syncKey='cookbook.sync.v7',tokenKey='cookbook.token.v7';
-let activeToken='',syncTimer=null,autoRunning=false,initializing=true;
-function readSetting(k){try{return localStorage.getItem(k)||'';}catch{return '';}}
-function setSetting(k,v){if(v)localStorage.setItem(k,v);else localStorage.removeItem(k);}
-function syncStatus(t){$('status').textContent=t;gitMessage(t);}
-function scheduleSync(delay=1800){if(!activeToken||initializing||autoRunning)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>runAuto(),delay);}
-function fingerprint(r){return gitHash(JSON.stringify(r));}
-async function hashes(list){return Object.fromEntries(await Promise.all(list.map(async r=>[r.id,await fingerprint(r)])));}
-function planSync(local,remote,base,lh,rh){
- const l=new Map(local.map(r=>[r.id,r])),r=new Map(remote.map(r=>[r.id,r])),out=[],conflicts=[];
- for(const id of new Set([...l.keys(),...r.keys(),...Object.keys(base)])){
-  const a=l.get(id),b=r.get(id),old=base[id];
-  if(a&&b){
-   if(lh[id]===rh[id])out.push(a);
-   else if(old&&lh[id]===old)out.push(b);
-   else if(old&&rh[id]===old)out.push(a);
-   else if(JSON.stringify({...a,photo:'',updated:''})===JSON.stringify({...b,photo:'',updated:''})&&(!a.photo||!b.photo))out.push(a.photo?a:b);
-   else conflicts.push((a||b).title);
-  }else if(a||b){
-   if(old)conflicts.push((a||b).title+' (chybí v jedné sbírce)');
-   else out.push(a||b);
-  }
- }
- return {out,conflicts};
-}
-async function runAuto(){
- if(!activeToken||initializing||autoRunning)return;
- if(busy||$('editor').open||$('detail').open){scheduleSync(3000);return;}
- if(!navigator.onLine){syncStatus('Offline – změny jsou místní');return;}
- autoRunning=true;busy=true;
- $('githubBackup').disabled=$('githubRestore').disabled=true;
- try{
-  syncStatus('Synchronizuji…');
-  const g=await gitContext(activeToken),local=recipes.slice(),remote=await readRemote(g);
-  const base=JSON.parse(readSetting(syncKey)||'{}');
-  const lh=await hashes(local),rh=await hashes(remote),p=planSync(local,remote,base,lh,rh);
-  if(p.conflicts.length){syncStatus('Pozor: rozdílné verze / smazání: '+p.conflicts.slice(0,5).join(', ')+'. Automatický zápis zastaven.');return;}
-  if(JSON.stringify(await readDB())!==JSON.stringify(local))throw Error('Místní sbírka se změnila v jiném okně. Obnovte stránku.');
-  await backup(g,p.out);
-  if(JSON.stringify(await readDB())!==JSON.stringify(local))throw Error('Místní sbírka se změnila během synchronizace. Obnovte stránku.');
-  await persistLocal(p.out);
-  setSetting(syncKey,JSON.stringify(await hashes(p.out)));
-  syncStatus('Synchronizováno · '+p.out.length+' receptů · '+new Date().toLocaleTimeString('cs-CZ',{hour:'2-digit',minute:'2-digit'}));
- }catch(e){syncStatus('Synchronizace nedokončena: '+e.message+'; místní data zachována.');}
- finally{autoRunning=false;busy=false;$('githubBackup').disabled=$('githubRestore').disabled=false;}
-}
-function setupAuto(){
- const area=el('div');const remember=el('input');remember.type='checkbox';remember.id='rememberGitToken';
- const label=el('label',undefined,'inline');label.append(remember,document.createTextNode(' Zapamatovat token v tomto prohlížeči (pouze vlastní zařízení)'));
- const hint=el('p','Token je uložen v úložišti webu, nikoli v systémové klíčence. Použijte omezený token jen pro Cookbook-data. Bez zaškrtnutí platí připojení jen do zavření stránky.','muted');
- const connect=button('Zapnout automatickou synchronizaci',async()=>{
-  const t=$('githubToken').value.trim()||activeToken;
-  if(!t.startsWith('github_pat_')){gitMessage('Nejprve vložte GitHub token.');return;}
-  if(remember.checked&&!confirm('Uložit přístupový token do úložiště tohoto prohlížeče? Kód webu k němu bude mít přístup. Pouze na vlastním zařízení.'))return;
-  try{await gitContext(t);setSetting(tokenKey,remember.checked?t:'');activeToken=t;$('githubToken').value='';await runAuto();}catch(e){gitMessage('Připojení se nezdařilo: '+e.message);}
- },'');
- const disconnect=button('Odpojit a zapomenout token',()=>{activeToken='';clearTimeout(syncTimer);setSetting(tokenKey,'');remember.checked=false;$('githubToken').value='';syncStatus('Místní úložiště – odpojeno');});
- area.append(label,hint,connect,disconnect);$('githubToken').closest('label').after(area);
- activeToken=readSetting(tokenKey);remember.checked=!!activeToken;
- window.addEventListener('online',()=>scheduleSync(0));
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleSync(500);});
- for(const id of ['editor','detail'])$(id).addEventListener('close',()=>scheduleSync());
- initializing=false;if(activeToken)scheduleSync(300);
-}
-
-async function readRemote(g){
- if(!g.previous)return [];
- const entries=new Map(g.previous.tree.filter(x=>x.type==='blob').map(x=>[x.path,x.sha]));
- if(!entries.has('manifest.json'))throw Error('Záloha nemá manifest.');
- const m=JSON.parse(await blobText(g.api,entries.get('manifest.json')));
- if(m.version!==1||!Array.isArray(m.ids)||new Set(m.ids).size!==m.ids.length)throw Error('Neplatný formát zálohy');
- const local=new Map(recipes.map(r=>[r.id,r])),loaded=[];
- for(const id of m.ids){
- if(typeof id!=='string'||!entries.has(id+'.json'))throw Error('Záloha není úplná.');
- gitMessage('Kontroluji '+(loaded.length+1)+' / '+m.ids.length);
- const cached=local.get(id),sha=entries.get(id+'.json');
- const r=cached&&await gitHash(JSON.stringify(cached))===sha?cached:validRecipe(JSON.parse(await blobText(g.api,sha)));
- if(r.id!==id)throw Error('Nesouhlasí ID receptu.');loaded.push(r);}
- return loaded;
-}
-function mergeCollections(local,remote){
- const result=new Map(local.map(r=>[r.id,r]));let added=0,photos=0;const conflicts=[];
- for(const r of remote){const l=result.get(r.id);if(!l){result.set(r.id,r);added++;continue;}
- const comparable=x=>JSON.stringify({...x,photo:'',updated:''});
- if(comparable(l)!==comparable(r)||(l.photo&&r.photo&&l.photo!==r.photo))conflicts.push(l.title);
- if(!l.photo&&r.photo){result.set(r.id,{...l,photo:r.photo});photos++;}
- }return {recipes:[...result.values()],added,photos,conflicts};
-}
-async function synchronize(g){
- const remote=await readRemote(g),m=mergeCollections(recipes,remote);
- if(m.conflicts.length&&!confirm('Rozdílné verze '+m.conflicts.length+' receptů: '+m.conflicts.slice(0,8).join(', ')+'. Zachovat místní verze a uložit je na GitHub? Původní vzdálené verze zůstanou v historii. Zrušit = bez změn.')){gitMessage('Synchronizace zrušena.');return;}
- if(!confirm('Sloučit sbírky na '+m.recipes.length+' receptů? Do tohoto zařízení přibude '+m.added+' receptů a '+m.photos+' fotografií. Smazání se mezi zařízeními nepřenáší.')){gitMessage('Synchronizace zrušena.');return;}
- await backup(g,m.recipes);
- await persistLocal(m.recipes);
- setSetting(syncKey,JSON.stringify(await hashes(m.recipes)));
- gitMessage('Synchronizováno: '+m.recipes.length+' receptů v tomto zařízení i na GitHubu.');
-}
-async function restore(g){
- if(!g.previous)throw Error('Zatím není vytvořena žádná záloha.');
- const m=mergeCollections(recipes,await readRemote(g));
- if(!confirm('Doplnit '+m.added+' receptů a '+m.photos+' fotografií? Místní recepty a hodnocení zůstanou zachovány.'))return;
- await persistLocal(m.recipes);gitMessage('Doplněno '+m.added+' receptů a '+m.photos+' fotografií.');
-}
-async function gitAction(fn){if(busy)return;const field=$('githubToken'),token=field.value.trim()||activeToken;if(!token.startsWith('github_pat_')){gitMessage('Vložte fine-grained token určený pouze pro Cookbook-data.');return;}busy=true;field.value='';$('githubBackup').disabled=$('githubRestore').disabled=true;try{gitMessage('Ověřuji soukromý repozitář…');await fn(await gitContext(token));}catch(e){gitMessage('Operace nedokončena: '+e.message+'. Místní recepty zůstávají zachovány.');}finally{busy=false;$('githubBackup').disabled=$('githubRestore').disabled=false;}}
-$('githubBackup').onclick=()=>gitAction(synchronize);$('githubRestore').onclick=()=>gitAction(restore);
 $('persist').onclick=async()=>{try{const ok=await navigator.storage?.persist?.();gitMessage(ok?'Prohlížeč povolil trvalejší úložiště. Zálohy jsou stále důležité.':'Prohlížeč trvalé úložiště nepotvrdil. Pravidelně zálohujte.');}catch(e){gitMessage(e.message);}};
-async function init(){try{db=await openDB();const saved=await readDB();if(saved===undefined){const old=JSON.parse(localStorage.getItem(store)||'[]');if(!Array.isArray(old))throw Error('Neplatná původní data');await persistLocal(old.map(validRecipe));}else{recipes=saved.map(validRecipe);render();}status();busy=false;setupAuto();}catch(e){$('status').textContent='Úložiště nedostupné: '+e.message;alert('Kuchařku nelze načíst. Vaše původní data nebyla smazána.');}if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Offline cache:',e));}
 for(const id of ['minKcal','maxKcal','minProtein','maxProtein','includeIngredients','excludeIngredients','ingredientMode','allowUnknown']){const field=$(id);if(field){field.addEventListener('input',render);field.addEventListener('change',render);}}
 function resetFilters(){for(const id of ['minKcal','maxKcal','minProtein','maxProtein','includeIngredients','excludeIngredients'])if($(id))$(id).value='';if($('ingredientMode'))$('ingredientMode').value='all';if($('allowUnknown'))$('allowUnknown').checked=false;render();}
 if($('resetFilters'))$('resetFilters').onclick=resetFilters;
 if($('quickLight'))$('quickLight').onclick=()=>{resetFilters();$('maxKcal').value=400;render();};
 if($('quickProtein'))$('quickProtein').onclick=()=>{resetFilters();$('minProtein').value=25;render();};
 if($('quickBalanced'))$('quickBalanced').onclick=()=>{resetFilters();$('maxKcal').value=500;$('minProtein').value=25;render();};
-init();
+
+let base={}, timer, running=false
+function status(){
+  $('accountStatus').textContent='Změny včetně smazání se synchronizují automaticky. Offline kopie zůstává v tomto prohlížeči i po odhlášení. Používejte jen vlastní zařízení.'
+}
+function scheduleSync(){
+  clearTimeout(timer)
+  timer=setTimeout(()=>sync(),1000)
+}
+async function persistLocal(next,newBase=base){
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction('library','readwrite'), lib=tx.objectStore('library')
+    const old=lib.get('recipes'), previous=lib.get('base')
+    previous.onsuccess=()=>{
+      if(!equal(old.result??[],recipes)||!equal(previous.result??{},base))return tx.abort()
+      lib.put(next,'recipes')
+      lib.put(newBase,'base')
+    }
+    tx.oncomplete=resolve
+    tx.onabort=()=>reject(tx.error||Error('Jiná karta změnila sbírku. Obnovte stránku.'))
+  })
+  recipes=next
+  base=newBase
+  render()
+  scheduleSync()
+}
+async function call(path,body){
+  const res=await fetch('/api'+path,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000),
+    ...(body?{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
+  if(!res.ok)throw Error(res.status===409?'Souběžná změna, zkuste znovu.':'HTTP '+res.status+' – ověřte přihlášení.')
+  return res.json()
+}
+function decide(a,b){
+  const describe=r=>r?r.title+' · '+r.updated+' · '+r.rating+' ★ · '+r.notes.slice(0,120):'smazáno'
+  const value=prompt('Konflikt. M = místní, C = cloud. Zrušit ponechá obě verze.\nM: '+describe(a)+'\nC: '+describe(b))
+  return value==='M'?'local':value==='C'?'cloud':null
+}
+async function sync(mode){
+  if(busy||running||$('editor').open||$('detail').open||!db){if(mode)gitMessage('Vyčkejte na dokončení synchronizace.');return}
+  running=true
+  const report=t=>{$('status').textContent=t;gitMessage(t)}
+  report('Synchronizuji…')
+  const snapshot=recipes
+  try{
+    if(mode==='restore'){
+      const remote=await reconcile([],{},call)
+      const map=new Map(remote.rows.map(r=>[r.id,r]))
+      const rows=snapshot.map(r=>{
+        const other=map.get(r.id)
+        map.delete(r.id)
+        return !r.photo&&other?.photo?{...r,photo:other.photo}:r
+      })
+      if(!confirm('Doplnit chybějící recepty a fotografie?'))return
+      if(snapshot!==recipes||busy)throw Error('Sbírka se změnila.')
+      await persistLocal([...rows,...map.values()])
+      scheduleSync()
+      return
+    }
+    const result=await reconcile(snapshot,base,call,mode==='manual'?decide:null)
+    if(snapshot!==recipes||busy||$('editor').open||$('detail').open)throw Error('Probíhá úprava.')
+    if(!equal(base,result.base)||!equal(snapshot,result.rows))await persistLocal(result.rows,result.base)
+    report(result.conflicts.length?'Konflikt ('+result.conflicts.length+') · Účet a záloha → Synchronizovat':'Synchronizováno · '+new Date().toLocaleTimeString('cs'))
+  }catch(e){report('Nesynchronizováno · '+e.message+' · místní kopie zachována')}
+  finally{running=false}
+}
+$('sync').onclick=()=>sync('manual')
+$('restore').onclick=()=>sync('restore')
+async function init(){
+  try{
+    db=await openDB()
+    recipes=await readDB()??[]
+    recipes.forEach(validate)
+    base=await new Promise((resolve,reject)=>{
+      const r=db.transaction('library').objectStore('library').get('base')
+      r.onsuccess=()=>resolve(r.result??{})
+      r.onerror=()=>reject(r.error)
+    })
+    render()
+    status()
+    busy=false
+    sync()
+    window.addEventListener('online',scheduleSync)
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleSync()})
+    setInterval(()=>{if(!document.hidden)sync()},60000)
+    if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn)
+  }catch(e){$('status').textContent='Úložiště nedostupné: '+e.message}
+}
+init()
+
+import {migrate} from './migration.js'
+$('migrate').onchange=async e=>{
+  const files=Array.from(e.target.files)
+  e.target.value=''
+  if(!files.length)return
+  if(busy||running)return gitMessage('Přenos spusťte po dokončení synchronizace.')
+  if(!confirm('Přenést 160 receptů včetně fotografií do D1 a ověřit je?'))return
+  busy=true
+  try{
+    const rows=await migrate(files,call,n=>gitMessage('Ověřeno '+n+' / 160'))
+    if(!recipes.length&&!Object.keys(base).length)await persistLocal(rows);else scheduleSync()
+    gitMessage('Ověřeno všech 160 receptů.')
+  }catch(err){gitMessage('Přenos zastaven: '+err.message)}
+  finally{busy=false}
+}

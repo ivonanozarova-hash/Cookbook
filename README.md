@@ -1,4 +1,4 @@
-> Větev Cloudflare používá Access a D1. Viz [nastavení a migrace](CLOUDFLARE.md). Následující původní dokumentace popisuje verzi GitHub Pages.
+> Větev Cloudflare používá přihlášení Google a D1. Viz [nastavení a migrace](CLOUDFLARE.md). Následující původní dokumentace popisuje verzi GitHub Pages.
 
 # Cookbook
 

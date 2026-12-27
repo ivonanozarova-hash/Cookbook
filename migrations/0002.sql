@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS sessions (
+  hash TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,
+  expires INTEGER NOT NULL,
+  challenge TEXT NOT NULL UNIQUE
+);

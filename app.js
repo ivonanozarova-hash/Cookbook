@@ -72,6 +72,7 @@ async function persistLocal(next,newBase=base){
 async function call(path,body){
   const res=await fetch('/api'+path,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000),
     ...(body?{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
+  if(res.status===401)throw Error('Přihlášení vypršelo. Obnov stránku a přihlas se znovu.')
   if(!res.ok)throw Error(res.status===409?'Souběžná změna, zkuste znovu.':'HTTP '+res.status+' – ověřte přihlášení.')
   return res.json()
 }

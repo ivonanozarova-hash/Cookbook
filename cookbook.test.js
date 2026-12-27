@@ -3,20 +3,68 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {getPlatformProxy} from 'wrangler'
 import {generateKeyPair,SignJWT} from 'jose'
-import worker,{api,authorized} from './worker.js'
+import {gate,identity} from './auth.js'
+import worker,{api} from './worker.js'
 import {reconcile,equal} from './sync.js'
 import {migrate} from './migration.js'
 const origin='https://example.org'
-test('Access checks signature, audience and owner',async()=>{
-  assert.equal((await worker.fetch(new Request(origin),{})).status,403)
+test('Google: owner, signature, nonce, session, origin and logout',async t=>{
+  assert.equal((await worker.fetch(new Request(origin),{})).status,503)
+  const mf=await getPlatformProxy({persist:false})
+  t.after(()=>mf.dispose())
+  const env={GOOGLE_CLIENT_ID:'123-test.apps.googleusercontent.com',OWNER:'a@example.org',DB:mf.env.DB}
+  await env.DB.prepare(readFileSync('migrations/0002.sql','utf8')).run()
   const {privateKey,publicKey}=await generateKeyPair('RS256')
-  const env={TEAM:'test',OWNER:'a@example.org',AUD:'cook'}
-  const token=await new SignJWT({email:env.OWNER}).setProtectedHeader({alg:'RS256'}).setExpirationTime('1m').setAudience(env.AUD).setIssuer('https://test.cloudflareaccess.com').sign(privateKey)
-  const req=new Request(origin,{headers:{'Cf-Access-Jwt-Assertion':token}})
-  assert(await authorized(req,env,publicKey))
-  assert(!await authorized(req,{...env,AUD:'other'},publicKey))
-  assert(!await authorized(req,{...env,OWNER:'b'},publicKey))
-  assert(!await authorized(req,env,(await generateKeyPair('RS256')).publicKey))
+  const page=await gate(new Request(origin),env)
+  const nonceCookie=page.headers.get('set-cookie').split(';')[0]
+  const nonce=nonceCookie.split('=')[1]
+  assert((await page.text()).includes(nonce))
+  const sign=(extra={})=>new SignJWT({email:env.OWNER,email_verified:true,nonce,...extra})
+    .setProtectedHeader({alg:'RS256'}).setIssuedAt().setSubject('test').setExpirationTime('5m')
+    .setAudience(env.GOOGLE_CLIENT_ID).setIssuer('https://accounts.google.com').sign(privateKey)
+  const token=await sign()
+  assert(await identity(token,env,nonce,publicKey))
+  assert(!await identity(token,env,'wrong',publicKey))
+  assert(!await identity(token,{...env,OWNER:'other'},nonce,publicKey))
+  assert(!await identity(token,{...env,GOOGLE_CLIENT_ID:'other'},nonce,publicKey))
+  assert(!await identity(await sign({email_verified:false}),env,nonce,publicKey))
+  assert(!await identity(token,env,nonce,(await generateKeyPair('RS256')).publicKey))
+  const request=(path,cookie,from=origin)=>new Request(origin+path,{
+    headers:{Cookie:cookie,Origin:from,'Content-Type':'application/json'},
+    ...(path.startsWith('/auth/')?{method:'POST',body:JSON.stringify({credential:token})}:{})
+  })
+  assert.equal((await gate(request('/api',''),env)).status,401)
+  assert.equal((await gate(request('/auth/google',nonceCookie,'https://other.example'),env,publicKey)).status,403)
+  const login=await gate(request('/auth/google',nonceCookie),env,publicKey)
+  assert.equal(login.status,204)
+  const cookie=login.headers.get('set-cookie').split(';')[0]
+  assert.equal(await gate(request('/api',cookie),env),null)
+  const second=await gate(new Request(origin),env)
+  const otherNonce=second.headers.get('set-cookie').split(';')[0]
+  const mobile=await gate(new Request(origin+'/auth/google',{
+    method:'POST',headers:{Origin:origin,Cookie:otherNonce,'Content-Type':'application/json'},
+    body:JSON.stringify({credential:await sign({nonce:otherNonce.split('=')[1]})})
+  }),env,publicKey)
+  const other=mobile.headers.get('set-cookie').split(';')[0]
+  assert.notEqual(cookie,other)
+  await env.DB.prepare(readFileSync('migrations/0001.sql','utf8')).run()
+  const device=c=>async(path,body)=>{
+    const req=new Request(origin+'/api'+path,{headers:{Cookie:c,Origin:origin,'Content-Type':'application/json'},
+      ...(body?{method:'PUT',body:JSON.stringify(body)}:{})})
+    const res=await worker.fetch(req,env)
+    assert.equal(res.status,200)
+    return res.json()
+  }
+  const row={id:crypto.randomUUID(),title:'Test',category:'Obědy',rating:2,servings:1,steps:'',tags:'',ingredients:'',notes:'',favorite:false,photo:'',updated:'2026'}
+  const desktop=await reconcile([row],{},device(cookie))
+  const phone=await reconcile([],{},device(other))
+  assert.deepEqual(phone.rows,desktop.rows)
+  const changed={...phone.rows[0],rating:5,notes:'Z mobilu'}
+  await reconcile([changed],phone.base,device(other))
+  assert.deepEqual((await reconcile(desktop.rows,desktop.base,device(cookie))).rows,[changed])
+  assert.equal((await gate(request('/auth/logout',cookie),env)).status,303)
+  assert.equal((await gate(request('/api',cookie),env)).status,401)
+  assert.equal(await gate(request('/api',other),env),null)
 })
 test('D1 migration, retry, sync, conflicts, deletion and history',async t=>{
   const mf=await getPlatformProxy({persist:false})

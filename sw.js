@@ -1,9 +1,14 @@
-const CACHE='cookbook-shell-v8';
-const SHELL=['./','./index.html','./style.css?v=7','./app.js?v=7','./manifest.webmanifest','./icon.svg','./sync.js','./migration.js'];
+const CACHE='cookbook-shell-v9';
+const SHELL=['./index.html','./style.css?v=7','./app.js?v=7','./manifest.webmanifest','./icon.svg','./sync.js','./migration.js'];
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE);
-    await cache.addAll(SHELL.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})));
+    for(const path of SHELL){
+      const req=new Request(new URL(path,self.registration.scope),{cache:'reload'})
+      const response=await fetch(req)
+      if(!response.ok||response.redirected||response.headers.has('Cross-Origin-Opener-Policy'))throw Error('Přihlaste se znovu')
+      await cache.put(req,response)
+    }
     await self.skipWaiting();
   })());
 });

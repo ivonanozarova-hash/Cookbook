@@ -1,17 +1,5 @@
-import {createRemoteJWKSet,jwtVerify} from 'jose'
+import {gate} from './auth.js'
 import {validate} from './sync.js'
-let keys
-export async function authorized(req,env,resolve){
-  const {TEAM,AUD,OWNER}=env
-  const token=req.headers.get('Cf-Access-Jwt-Assertion')
-  if(!token || !OWNER || !AUD || !/^[a-z0-9-]+$/.test(TEAM||'')) return false
-  const issuer='https://'+TEAM+'.cloudflareaccess.com'
-  try {
-    const jwks=resolve || (keys ??= createRemoteJWKSet(new URL(issuer+'/cdn-cgi/access/certs')))
-    const {payload}=await jwtVerify(token,jwks,{issuer,audience:AUD,algorithms:['RS256'],requiredClaims:['exp','email']})
-    return payload.email.toLowerCase()===OWNER.toLowerCase()
-  } catch {return false}
-}
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
 export async function api(req,db){
   const {pathname,origin}=new URL(req.url)
@@ -39,7 +27,8 @@ export async function api(req,db){
   return result.meta.changes===1?reply(rev+1):reply(null,409)
 }
 export default {async fetch(req,env){
-  if(!await authorized(req,env))return reply(null,403)
+  const blocked=await gate(req,env)
+  if(blocked)return blocked
   if(new URL(req.url).pathname.startsWith('/api'))return api(req,env.DB)
   const asset=await env.ASSETS.fetch(req)
   const res=new Response(asset.body,asset)

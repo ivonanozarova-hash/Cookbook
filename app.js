@@ -102,7 +102,10 @@ async function sync(mode){
       scheduleSync()
       return
     }
-    const result=await reconcile(snapshot,base,call,mode==='manual'?decide:null)
+    const result=await reconcile(snapshot,base,call,mode==='manual'?decide:null,(done,total)=>{
+      report('Načítám recepty · '+done+' / '+total)
+      if(!snapshot.length)$('count').textContent='Načítám sbírku…'
+    })
     if(snapshot!==recipes||busy||$('editor').open||$('detail').open)throw Error('Probíhá úprava.')
     if(!equal(base,result.base)||!equal(snapshot,result.rows))await persistLocal(result.rows,result.base)
     report(result.conflicts.length?'Konflikt ('+result.conflicts.length+') · Účet a záloha → Synchronizovat':'Synchronizováno · '+new Date().toLocaleTimeString('cs'))

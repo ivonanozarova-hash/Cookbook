@@ -7,6 +7,14 @@ export async function api(req,db){
     const rows=await db.prepare('SELECT id,max(rev) as rev FROM versions GROUP BY id').all()
     return reply(Object.fromEntries(rows.results.map(x=>[x.id,x.rev])))
   }
+  if(pathname==='/api/batch' && req.method==='GET'){
+    const ids=new URL(req.url).searchParams.getAll('id')
+    if(!ids.length||ids.length>12||ids.some(id=>!/^[0-9a-f-]{36}$/i.test(id)))return reply(null,400)
+    const marks=ids.map(()=>'?').join(',')
+    const rows=await db.prepare(`SELECT v.id,v.rev,v.body FROM versions v
+      WHERE v.id IN (${marks}) AND v.rev=(SELECT max(rev) FROM versions WHERE id=v.id)`).bind(...ids).all()
+    return reply(Object.fromEntries(rows.results.map(r=>[r.id,{rev:r.rev,recipe:JSON.parse(r.body)}])))
+  }
   const id=pathname.slice(5)
   if(!/^\/api\/[0-9a-f-]{36}$/i.test(pathname)) return reply(null,404)
   if(req.method==='GET'){

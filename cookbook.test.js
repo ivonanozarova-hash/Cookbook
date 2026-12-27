@@ -85,7 +85,11 @@ test('D1 migration, retry, sync, conflicts, deletion and history',async t=>{
   assert.deepEqual(await call(''),{})
   await migrate(files,call)
   await migrate(files,call)
-  const a=await reconcile([],{},call)
+  const requests=[],progress=[]
+  const a=await reconcile([],{},path=>{requests.push(path);return call(path)},null,(n,total)=>progress.push([n,total]))
+  assert.equal(requests.length,15)
+  assert.deepEqual(progress.at(-1),[160,160])
+  await assert.rejects(call('/batch?id=invalid'),/400/)
   assert.equal(a.rows.length,160)
   assert(rows.every(r=>equal(a.base[r.id].recipe,r)))
   const recipe=rows[0],path='/'+recipe.id

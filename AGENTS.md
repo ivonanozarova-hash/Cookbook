@@ -19,3 +19,6 @@ Osobní česká kuchařka, později propojená s plánováním jídelníčku, z�
 
 ## Rozhodnutí
 ROADMAP.md určuje priority; ARCHITECTURE.md je návrh technického řešení, nikoli potvrzení nasazení. SKILL.md je metodika práce s recepty. Pokud se skutečný stav liší, aktualizuj dokumentaci podle ověřených faktů.
+
+## Projektové skilly
+Pro opakované úkoly použij odpovídající instrukce v `.agents/skills/`: `cookbook-recipes`, `cookbook-development`, `meal-planning`, `shopping-inventory`. Skilly nenahrazují oprávnění ani povinné schválení zápisu, objednávky či nasazení.

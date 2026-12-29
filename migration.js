@@ -36,7 +36,14 @@ export async function migrate(files,call,progress=()=>{}){
   const rows=await inspect(files)
   const ids=rows.map(r=>r.id)
   const heads=await call('')
-  if(Object.keys(heads).some(id=>!ids.includes(id)))throw Error('Cíl obsahuje další recepty.')
+  const extra=Object.keys(heads).filter(id=>!ids.includes(id))
+  if(extra.length){
+    if(extra.length!==1)throw Error('Cíl obsahuje další recepty.')
+    const {recipe}=await call('/'+extra[0])
+    if(recipe?.id!==extra[0]||recipe.title?.trim().toLowerCase()!=='test'){
+      throw Error('Cíl obsahuje jiný recept než Test.')
+    }
+  }
   async function check(row){
     if(!equal((await call('/'+row.id)).recipe,row))throw Error('Rozdíl v cíli. Nic se nepřepíše.')
   }

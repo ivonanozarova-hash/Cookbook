@@ -123,10 +123,17 @@ test('snapshot, broken photos, interrupted migration, offline change',async()=>{
     if(body){assert(!db.has(id));db.set(id,body.recipe)}
     return {recipe:db.get(id)}
   }
+  const extra={...rows[0],id:crypto.randomUUID(),title:'Jiný'}
+  db.set(extra.id,extra)
+  await assert.rejects(migrate(files,call),/jiný recept/)
+  assert.equal(db.size,1)
+  extra.title='Test'
+  const original=structuredClone(extra)
   await assert.rejects(migrate(files,call,n=>{if(n===3)throw Error('offline')}),/offline/)
-  assert.equal(db.size,3)
+  assert.equal(db.size,4)
   await migrate(files,call)
-  assert.deepEqual([...db.values()],rows)
+  await migrate(files,call)
+  assert.deepEqual([...db.values()],[original,...rows])
   await assert.rejects(reconcile(rows,{},async()=>{throw Error('offline')}),/offline/)
   assert.deepEqual(rows,copy.recipes)
 })

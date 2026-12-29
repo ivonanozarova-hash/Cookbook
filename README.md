@@ -1,3 +1,5 @@
+> Tato větev je zkušební verze pro Workers a D1. Postup je v [CLOUDFLARE.md](CLOUDFLARE.md). Následující návod pro GitHub Pages platí pouze pro původní main.
+
 # Cookbook
 
 Osobní kuchařka v češtině, vínová a krémová. Bez dalšího účtu či externí databáze.
@@ -11,9 +13,9 @@ Osobní kuchařka v češtině, vínová a krémová. Bez dalšího účtu či e
 ## Soukromé zálohy na GitHubu (volitelné)
 1. Založte u stejného účtu soukromý repozitář Cookbook-data a inicializujte jej pomocí Add README.
 2. V GitHub Settings → Developer settings → Personal access tokens → Fine-grained tokens vytvořte token s omezenou platností, přístupem pouze k Cookbook-data a Repository permissions → Contents: Read and write (Metadata: Read).
-3. Token vložte pouze do důvěryhodné nasazené aplikace, do pole Účet a záloha. Token se nepersistuje a po použití se pole vymaže. Neposílejte jej v chatu ani do repozitáře. Pokud je kompromitován, ihned jej zrušte.
+3. Token vložte pouze do důvěryhodné nasazené aplikace, do pole Účet a záloha. Volba zapamatování ukládá token do localStorage. Na sdíleném zařízení ji nepoužívejte. Neposílejte jej v chatu ani do repozitáře. Pokud je kompromitován, ihned jej zrušte.
 4. Zálohovat na GitHub uloží snapshot receptů po jednotlivých souborech a jedním commitem. Nezměněné soubory se znovu neposílají. Aplikace ověří, že cílový repozitář je soukromý. Staré verze zůstávají v historii.
-5. Obnovit z GitHubu stáhne aktuální snapshot a po potvrzení nahradí místní sbírku. Před obnovou je vhodné exportovat místní data. Mezi zařízeními nejde o automatickou synchronizaci; před zálohou z jiného zařízení vždy ověřte, že máte nejnovější recepty.
+5. Obnovit z GitHubu stáhne aktuální snapshot a doplní chybějící recepty a fotografie. Před obnovou je vhodné exportovat místní data. Po připojení může probíhat automatická synchronizace; před zálohou z jiného zařízení vždy ověřte, že máte nejnovější recepty.
 
 Fotografie se zmenšují na nejvýše 1000 px delší strany. Přepočet porcí funguje pro množství zapsaná číslem na začátku řádku, ne pro všechny zlomky a slovní množství. GitHub a prohlížeče mají limity úložiště; doporučujeme i nezávislý export JSON do Souborů.
 

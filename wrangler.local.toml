@@ -1,0 +1,15 @@
+name = "cookbook-staging"
+workers_dev = true
+main = "worker.js"
+compatibility_date = "2026-06-01"
+preview_urls = false
+[build]
+command = "npm run build"
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = true
+[[d1_databases]]
+binding = "DB"
+database_name = "cookbook-staging"
+database_id = "00000000-0000-0000-0000-000000000000"

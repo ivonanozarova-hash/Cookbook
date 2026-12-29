@@ -1,9 +1,14 @@
-const CACHE='cookbook-shell-v7';
-const SHELL=['./','./index.html','./style.css?v=7','./app.js?v=7','./manifest.webmanifest','./icon.svg'];
+const CACHE='cookbook-shell-v11';
+const SHELL=['./index.html','./style.css?v=7','./app.js?v=7','./manifest.webmanifest','./icon.svg','./sync.js','./migration.js'];
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE);
-    await cache.addAll(SHELL.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})));
+    for(const path of SHELL){
+      const req=new Request(new URL(path,self.registration.scope),{cache:'reload'})
+      const response=await fetch(req)
+      if(!response.ok||response.redirected||response.headers.has('Cross-Origin-Opener-Policy'))throw Error('Přihlaste se znovu')
+      await cache.put(req,response)
+    }
     await self.skipWaiting();
   })());
 });
@@ -17,16 +22,16 @@ self.addEventListener('activate',event=>{
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
   if(event.request.method!=='GET'||url.origin!==self.location.origin||!url.href.startsWith(self.registration.scope))return;
-  if(event.request.mode==='navigate'){
+  if(event.request.mode==='navigate'&&['/','/index.html'].includes(url.pathname)){
     event.respondWith((async()=>{
-      try{const response=await fetch(event.request,{cache:'no-cache'});if(response.ok)return response;throw Error('offline');}
+      try{return await fetch(event.request,{cache:'no-cache'});}
       catch{return (await caches.match(new URL('./index.html',self.registration.scope).href))||Response.error();}
     })());
     return;
   }
   if(SHELL.some(path=>new URL(path,self.registration.scope).href===url.href)){
     event.respondWith((async()=>{
-      try{const response=await fetch(event.request,{cache:'no-cache'});if(response.ok){const cache=await caches.open(CACHE);await cache.put(event.request,response.clone());return response;}throw Error('offline');}
+      try{const response=await fetch(event.request,{cache:'no-cache'});if(response.ok&&!response.redirected&&!response.headers.has("Cross-Origin-Opener-Policy")){const cache=await caches.open(CACHE);await cache.put(event.request,response.clone());return response;}return response;}
       catch{return (await caches.match(event.request))||Response.error();}
     })());
   }

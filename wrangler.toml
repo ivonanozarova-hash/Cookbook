@@ -1,0 +1,15 @@
+name = "cookbook"
+main = "preview-worker.js"
+compatibility_date = "2026-06-01"
+[build]
+command = "npm run build"
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = true
+[previews.vars]
+COOKBOOK_ENV = "preview"
+[[previews.d1_databases]]
+binding = "TEST_DB"
+database_name = "cookbook-staging"
+database_id = "ff565de9-b13c-4e9c-980a-0f4484c78793"

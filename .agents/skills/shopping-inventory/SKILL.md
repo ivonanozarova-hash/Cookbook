@@ -18,3 +18,17 @@ Nákupní seznam podle oddělení, potřebné množství, zásoba, množství k 
 - Dva recepty sdílejí zásobu: odečíst ji pouze jednou.
 - Zásoba v kusech, požadavek v g bez převodu: označit k ověření.
 - Nákupní návrh bez schválení: žádná objednávka a žádný odpis zásob.
+
+## Rezervy, příjem a spotřeba
+- Načti minimální rezervy ze soukromého nastavení. Odděl minimum od aktuálního množství; neznámý stav neznamená nulu. Nákupní potřebu stanov jako množství nutné pro plán a zachování minima po jeho realizaci, bez dvojího započítání. Sdílené minimum pro skupinu zaměnitelných výrobků vyhodnoť souhrnně v kompatibilních jednotkách.
+- Rezervy rotuj podle trvanlivosti; přednostně využívej bezpečné otevřené a starší položky. Potraviny mimo hlavní jídla zahrň do potřeby, pokud je uživatel plánuje.
+- Importuj pouze skutečně doručené položky objednávky. Eviduj stabilní ID zdroje, objednávky a položky, skutečné množství, jednotku, datum a případné náhrady. Stejnou položku při opakovaném importu nepřičítej; opravu eviduj jako rozdílový pohyb. Neznámou velikost balení ani aktuální stav nedoplňuj odhadem bez označení.
+- Potvrzené uvaření dávky odečte suroviny na celou dávku jednou a vytvoří evidenci hotových porcí. Potvrzené snědení hotové porce sníží počet hotových porcí a zaznamená příjem, nikoli znovu suroviny. U jídla připraveného a snědeného najednou lze obě události potvrdit společně. Změny receptu, odpad a ruční korekce eviduj jako samostatné opravitelné pohyby.
+- Každý pohyb má unikátní identifikátor; při opakování, souběhu či výpadku ověř historii a aktuální verzi. Aktualizaci zásoby a historie proveď atomicky, pokud to úložiště podporuje; jinak zajisti bezpečné obnovení bez duplicit. Při nejasnostech zastav dotčený zápis, neumožni tiché záporné zásoby. Ověř výsledek čtením.
+- Automatická kontrola objednávek je možná jen při dostupném autorizovaném zdroji a skutečně aktivním plánovači či ověřeném doručovacím triggeru. Nezaměňuj návrh automatizace za její aktivaci. Při nedostupnosti použij potvrzený ruční import. Nikdy automaticky neobjednávej.
+## Další akceptační scénáře
+- Opakovaný import doručené objednávky: nulový druhý přírůstek.
+- Objednáno více než doručeno: započítat pouze dodané množství.
+- Dvě porce uvařené najednou, druhá snědená zítra: jeden odpis surovin, dvě evidence konzumace.
+- Rezerva 5, potvrzená zásoba 6, plán spotřeby 3: dokoupit 2 před zaokrouhlením na balení.
+- Neznámá zásoba nebo neověřená velikost balení: požadavek na ověření, žádná vymyšlená hodnota.

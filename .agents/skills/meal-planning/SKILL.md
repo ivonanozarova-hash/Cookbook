@@ -19,3 +19,15 @@ Dny, jídla, porce, kcal/bílkoviny s nejistotou, vaření na více dní, využi
 - Víkend mimo domov: žádný automatický nákup pro neplánované jídlo.
 - Neznámé kcal: výslovně neúplný denní součet.
 - Málo zásob: návrh náhrady nebo položka nákupu, nikoli záporná zásoba.
+
+## Sytost, flexibilní rozpočet a vybavení
+- Načti soukromý uživatelský profil: celkový energetický cíl, rozpočet hlavních jídel, volnou rezervu, cíle bílkovin a vlákniny, obvyklé snídaně, svačiny a dostupné spotřebiče. Osobní hodnoty neukládej do veřejného repozitáře. Rezerva je pružná, nikoli povinnost sníst méně; při hladu nabídni vydatnější hlavní jídlo.
+- Upřednostni syté a objemné porce s bílkovinami, vlákninou, zeleninou, přiměřeným tukem a vhodnými přílohami. Hodnoť chuť, sytost, velikost porce, nutriční hodnoty a praktičnost společně; neoptimalizuj pouze minimum kcal. Pokud je snídaně tekutá, nabídni podle hladu i sytější doplněk.
+- Zohledni samostatné ovoce a svačiny i v potřebě zásob; nepočítej je dvakrát do energetického rozpočtu. Neznámé hodnoty označ.
+- Vybírej postup podle dostupných spotřebičů (např. fritéza, kontaktní gril, vaflovač, mikrovlnka, sporák, tlakový či pomalý hrnec). Uveď čas, teplotu či režim, pokud jsou ověřitelné; respektuj bezpečnost a návod výrobce.
+- Při agregaci potřeby zohledni minimální rezervy a využití zbytků balení. Pokud plán rezervu naruší, upozorni a navrhni doplnění nebo alternativu.
+- Pro každou dávku uveď počet připravených porcí, suroviny na celou dávku a nutriční hodnoty na porci. Plán, uvaření a snědení jsou odlišné události.
+## Další akceptační scénáře
+- Celkový cíl a flexibilní rezerva: součet plánovaných jídel odpovídá rozpočtu po odečtení rezervy; svačina se započte jednou.
+- Stejná energie, různé recepty: nabídni sytější variantu, pokud vyhovuje preferencím.
+- Nedostupný spotřebič: nabídni dostupnou alternativu, nikoli neproveditelný postup.

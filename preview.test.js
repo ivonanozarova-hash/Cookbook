@@ -7,7 +7,7 @@ test('preview rejects absent or ambiguous bindings and anonymous clients',async(
   for(const override of [{TEST_DB:null},{DB:{}},{COOKBOOK_ENV:'production'}]){
     assert.equal((await preview.fetch(request,{...env,...override})).status,503)
   }
-  assert.equal((await preview.fetch(request,env)).status,401)
+  assert.equal((await preview.fetch(request,env)).status,503)
 })
 
 import {getPlatformProxy} from 'wrangler'

@@ -8,7 +8,7 @@ Worker zachovává styly, filtry, porce i formát JSON. D1 ukládá celé verze 
 
 Pouze pro Workers Preview. Nikdy nespouštějte wrangler deploy nad touto konfigurací ani neslučujte tuto větev přímo do main. Cloudflare Builds pro vedlejší větev používá npx wrangler preview. V konfiguraci previews je pouze TEST_DB pro cookbook-staging. Při chybějícím či nejednoznačném propojení aplikace vrací 503. Lokální testy používají wrangler.local.toml.
 
-V nové testovací D1 spusťte jednotlivě migrations/0001.sql a migrations/0002.sql. Na konkrétním náhledu nastavte OWNER jako tajnou hodnotu s jedinou povolenou adresou Gmail a GOOGLE_CLIENT_ID pro Google Identity Services. V Google Auth Platform povolte jako JavaScript origin přesnou stabilní HTTPS adresu náhledu bez cesty. Bez nastavení přístupu odpoví aplikace 503. Zkontrolujte anonymní /api (401), vlastní přihlášení, zamítnutí jiného účtu a odhlášení. Testujte pouze se smyšlenými daty.
+V nové testovací D1 spusťte jednotlivě migrations/0001.sql a migrations/0002.sql. V Google Auth Platform povolte jako JavaScript origin přesnou stabilní HTTPS adresu náhledu bez cesty. Bez nastavení přístupu odpoví aplikace 503. Zkontrolujte anonymní /api (401), vlastní přihlášení, zamítnutí jiného účtu a odhlášení. Testujte pouze se smyšlenými daty.
 
 ## Přenos až po schválení
 
@@ -20,4 +20,4 @@ Zastavte úpravy, exportujte JSON ze všech zařízení, vyřešte rozdíly a us
 
 Při problému zastavte změny, exportujte každé zařízení, uchovejte D1 i ZIP. Vraťte se na původní Pages po kontrole rozdílů. Nové změny se na Pages samy nepřenesou. Pro obnovu starší revize přečtěte versions podle id a rev v soukromé konzoli a po kontrole obnovte jako novou revizi v oddělené kopii. Token původní aplikace odvolejte až po schváleném přechodu.
 
-Pokud správa náhledu nepovolí proměnné a obě chybí, nastavte v soukromé cookbook-staging jediný řádek tabulky preview_login se sloupci email (Gmail majitelky) a client_id (veřejné ID webového klienta). Pouze přes D1 Studio. Nezadávejte klientské tajemství. Chybějící či vícenásobný záznam zablokuje vstup. Přístup k D1 umožňuje změnit povolený účet, proto přístup ke správě databáze vyhraďte majitelce.
+Pro přihlášení nastavte v soukromé cookbook-staging jediný řádek tabulky preview_login se sloupci email (Gmail majitelky) a client_id (veřejné ID webového klienta). Pouze přes D1 Studio. Nezadávejte klientské tajemství. Chybějící či vícenásobný záznam zablokuje vstup. Přístup k D1 umožňuje změnit povolený účet, proto přístup ke správě databáze vyhraďte majitelce.

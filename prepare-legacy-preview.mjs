@@ -4,7 +4,7 @@ const id=process.argv[2]
 if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)||/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(id)){
   throw Error('Vyžaduji ID nově vytvořené D1 cookbook-staging.')
 }
-writeFileSync('wrangler.toml',`name = "cookbook"
+writeFileSync('wrangler.legacy-preview.toml',`name = "cookbook"
 main = "preview-worker.js"
 compatibility_date = "2026-06-01"
 [build]

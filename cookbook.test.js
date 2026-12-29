@@ -31,7 +31,7 @@ test('Google: owner, signature, nonce, session, origin and logout',async t=>{
   assert(!await identity(token,env,nonce,(await generateKeyPair('RS256')).publicKey))
   const request=(path,cookie,from=origin)=>new Request(origin+path,{
     headers:{Cookie:cookie,Origin:from,'Content-Type':'application/json'},
-    ...(path.startsWith('/auth/')?{method:'POST',body:JSON.stringify({credential:token})}:{})
+    ...(path.startsWith('/auth/')?{method:'POST',body:JSON.stringify({personal:true,credential:token})}:{})
   })
   assert.equal((await gate(request('/api',''),env)).status,401)
   for(const path of ['/api/'+crypto.randomUUID(),'/api/batch','/sw.js'])assert.equal((await worker.fetch(request(path,''),env)).status,401)
@@ -44,7 +44,7 @@ test('Google: owner, signature, nonce, session, origin and logout',async t=>{
   const otherNonce=second.headers.get('set-cookie').split(';')[0]
   const mobile=await gate(new Request(origin+'/auth/google',{
     method:'POST',headers:{Origin:origin,Cookie:otherNonce,'Content-Type':'application/json'},
-    body:JSON.stringify({credential:await sign({nonce:otherNonce.split('=')[1]})})
+    body:JSON.stringify({personal:true,credential:await sign({nonce:otherNonce.split('=')[1]})})
   }),env,publicKey)
   const other=mobile.headers.get('set-cookie').split(';')[0]
   assert.notEqual(cookie,other)
@@ -57,6 +57,22 @@ test('Google: owner, signature, nonce, session, origin and logout',async t=>{
     return res.json()
   }
   const row={id:crypto.randomUUID(),title:'Test',category:'Obědy',rating:2,servings:1,steps:'',tags:'',ingredients:'',notes:'',favorite:false,photo:'',updated:'2026'}
+  const challenge=(await gate(new Request(origin),env)).headers.get('set-cookie').split(';')[0]
+  const guest=await gate(new Request(origin+'/auth/google',{
+    method:'POST',headers:{Origin:origin,Cookie:challenge,'Content-Type':'application/json'},
+    body:JSON.stringify({credential:await sign({nonce:challenge.split('=')[1]})})
+  }),env,publicKey)
+  assert.match(guest.headers.get('set-cookie'),/Max-Age=900;/)
+  const guestCookie=guest.headers.get('set-cookie').split(';')[0]
+  assert.equal((await worker.fetch(request('/api',guestCookie),env)).status,200)
+  assert.equal((await worker.fetch(new Request(origin+'/api/'+row.id,{
+    method:'PUT',headers:{Origin:origin,Cookie:guestCookie,'Content-Type':'application/json'},
+    body:JSON.stringify({rev:0,recipe:row})
+  }),env)).status,403)
+  const end=request('/auth/logout',guestCookie)
+  end.headers.set('Accept','application/json')
+  assert.equal((await gate(end,env)).status,204)
+  assert.equal((await gate(request('/api',guestCookie),env)).status,401)
   const desktop=await reconcile([row],{},device(cookie))
   const phone=await reconcile([],{},device(other))
   assert.deepEqual(phone.rows,desktop.rows)
@@ -101,9 +117,32 @@ test('D1 migration, retry, sync, conflicts, deletion and history',async t=>{
   assert.equal((await reconcile(dirty,a.base,call)).conflicts.length,1)
   const b=await reconcile(rows,a.base,call)
   assert.equal(b.base[recipe.id].recipe.notes,'remote')
-  await reconcile(rows.slice(1),b.base,call)
+  await assert.rejects(reconcile(rows.slice(1),b.base,call),/Neúplná/)
+  await assert.rejects(call(path,{rev:2,recipe:null}),/400/)
+  assert.deepEqual(await call('/trash'),[])
+  const intent={operation:crypto.randomUUID(),pending:true,rev:2,recipe:b.base[recipe.id].recipe}
+  const del=(entry,send=call)=>reconcile(rows.slice(1),b.base,send,null,null,[entry])
+  await assert.rejects(del({...intent,rev:1}),/Neúplná/)
+  await assert.rejects(del(intent,async (url,body)=>{
+    const value=await call(url,body)
+    if(body)throw Error('offline')
+    return value
+  }),/offline/)
+  const retry=await del(intent)
+  assert.equal(retry.trash[0].pending,false)
+  assert.deepEqual(await call('/trash'),[{id:recipe.id,rev:3,title:recipe.title}])
   assert.equal((await reconcile(b.rows,b.base,call)).rows.length,159)
   assert.equal((await db.prepare('select count(*) n from versions').first()).n,162)
+  const old=await call(path+'?rev=2')
+  assert.deepEqual(old.recipe,intent.recipe)
+  await assert.rejects(call(path,{rev:3,recipe:null,deleteId:crypto.randomUUID()}),/409/)
+  await call(path,{rev:3,recipe:old.recipe})
+  assert.deepEqual(await call('/trash'),[])
+  assert.deepEqual(await call(path),{rev:4,recipe:intent.recipe})
+  assert.deepEqual(await call(path+'?rev=1'),{rev:1,recipe})
+  const conflict=await reconcile(rows.slice(1),b.base,call,()=> 'local',null,[intent])
+  assert.equal(conflict.conflicts.length,1)
+  assert.equal((await call(path)).rev,4)
 })
 
 test('snapshot, broken photos, interrupted migration, offline change',async()=>{
@@ -136,4 +175,20 @@ test('snapshot, broken photos, interrupted migration, offline change',async()=>{
   assert.deepEqual([...db.values()],[original,...rows])
   await assert.rejects(reconcile(rows,{},async()=>{throw Error('offline')}),/offline/)
   assert.deepEqual(rows,copy.recipes)
+})
+
+test('incomplete local list stops all writes, even before an unrelated edit',async()=>{
+  const id=crypto.randomUUID()
+  const row={id,title:'Test',category:'Obědy',rating:5,servings:1,steps:'',tags:'',ingredients:'',notes:'',favorite:true,photo:'',updated:'2026'}
+  const other=crypto.randomUUID()
+  const base={[id]:{rev:1,recipe:row},[other]:{rev:1,recipe:{...row,id:other}}}
+  const writes=[]
+  const call=async(path,body)=>{
+    if(body)writes.push(body)
+    return {[id]:1,[other]:1}
+  }
+  for(const rows of [[],[{...row,notes:'změna'}]]){
+    await assert.rejects(reconcile(rows,base,call),/Neúplná/)
+  }
+  assert.deepEqual(writes,[])
 })

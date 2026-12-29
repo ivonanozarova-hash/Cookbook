@@ -10,9 +10,11 @@ with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=[])
  p=b.new_page(viewport={'width':390,'height':844})
  p.set_default_timeout(5000)
- p.on('pageerror',lambda e: print(e))
+ errors=[]
+ p.on('pageerror',lambda e: errors.append(str(e)))
  p.on('dialog',lambda d:d.accept())
  p.route('**/api',lambda r:r.fulfill(json={}))
+ p.add_init_script("""if(!localStorage.getItem('cookbook.device'))localStorage.setItem('cookbook.device', JSON.stringify({personal:true,until:Date.now()+600000}))""")
  p.goto('http://127.0.0.1:'+str(server.server_port))
  p.wait_for_function("document.querySelector('#status').textContent.includes('Synchronizováno')")
  assert p.evaluate("document.documentElement.scrollWidth<=390")
@@ -28,3 +30,38 @@ with sync_playwright() as pw:
  p.reload()
  p.wait_for_selector('text=Test',state='attached')
  print('mobile offline export/import OK')
+ p.get_by_role('button',name='Otevřít',exact=True).first.click()
+ p.get_by_role('button',name='Smazat',exact=True).click()
+ p.wait_for_selector('#detail',state='hidden')
+ p.reload()
+ p.click('#settings')
+ p.click('#showBin')
+ p.locator('#bin button').first.click()
+ p.wait_for_function("document.querySelector('#accountError').textContent.includes('Recept obnoven')")
+ with p.expect_download() as dl:p.click('#export')
+ assert json.load(open(dl.value.path()))['recipes']==[r]
+ print('offline trash reload and restore OK')
+ p.click('#logout button')
+ p.wait_for_selector('text=Dokončit odhlášení')
+ assert p.evaluate("localStorage.getItem('cookbook.device')")== 'logout-pending'
+ p.reload()
+ p.wait_for_selector('text=Dokončit odhlášení')
+ assert p.locator('article').count()==0
+ print('offline logout locked on reload OK')
+ guest=b.new_context(viewport={'width':390,'height':844})
+ guest.add_init_script("""if(!localStorage.getItem('cookbook.device'))localStorage.setItem('cookbook.device',JSON.stringify({personal:false,until:Date.now()+900000}))""")
+ guest.route('**/api',lambda route:route.fulfill(json={r['id']:1}))
+ guest.route('**/api/'+r['id'],lambda route:route.fulfill(json={'rev':1,'recipe':r}))
+ tabs=[guest.new_page(),guest.new_page()]
+ for tab in tabs:
+  tab.on('pageerror',lambda e: errors.append(str(e)))
+  tab.set_default_timeout(4000)
+  tab.goto('http://127.0.0.1:'+str(server.server_port))
+  tab.wait_for_selector('article')
+  assert tab.locator('#add').is_disabled()
+  assert tab.evaluate('indexedDB.databases()')==[]
+ tabs[0].evaluate("localStorage.setItem('cookbook.device','signed-out')")
+ tabs[1].wait_for_selector('text=Kuchařka je zamčená')
+ assert tabs[1].locator('article').count()==0
+ print('shared browsing without IndexedDB and cross-tab lock OK')
+ assert not errors,errors

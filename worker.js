@@ -15,24 +15,39 @@ export async function api(req,db){
       WHERE v.id IN (${marks}) AND v.rev=(SELECT max(rev) FROM versions WHERE id=v.id)`).bind(...ids).all()
     return reply(Object.fromEntries(rows.results.map(r=>[r.id,{rev:r.rev,recipe:JSON.parse(r.body)}])))
   }
+  if(pathname==='/api/trash' && req.method==='GET'){
+    const rows=await db.prepare(`SELECT d.id,d.rev,json_extract(v.body,'$.title') AS title
+      FROM versions d JOIN versions v ON v.id=d.id AND v.rev=d.rev-1
+      WHERE d.body IS NULL AND v.body IS NOT NULL AND d.rev=(
+        SELECT MAX(rev) FROM versions WHERE id=d.id)`).all()
+    return reply(rows.results)
+  }
   const id=pathname.slice(5)
   if(!/^\/api\/[0-9a-f-]{36}$/i.test(pathname)) return reply(null,404)
   if(req.method==='GET'){
+    const previous=new URL(req.url).searchParams.get('rev')
+    if(previous!==null){
+      const rev=Number(previous)
+      if(!Number.isSafeInteger(rev)||rev<1)return reply(null,400)
+      const old=await db.prepare('SELECT body FROM versions WHERE id=? AND rev=?').bind(id,rev).first()
+      return old?.body?reply({rev,recipe:JSON.parse(old.body)}):reply(null,404)
+    }
     const row=await db.prepare('SELECT rev,body FROM versions WHERE id=? ORDER BY rev DESC LIMIT 1').bind(id).first()
     return row?reply({rev:row.rev,recipe:JSON.parse(row.body)}):reply(null,404)
   }
   if(req.method!=='PUT'||req.headers.get('Origin')!==origin||req.headers.get('Content-Type')!=='application/json')return reply(null,403)
   if(Number(req.headers.get("Content-Length"))>1950000)return reply(null,413)
-  let recipe,rev,body
+  let recipe,rev,body,deleteId
   try{
-    ;({recipe,rev}=await req.json())
+    ;({recipe,rev,deleteId}=await req.json())
     if(!Number.isSafeInteger(rev)||rev<0)return reply(null,400)
-    if(recipe===null && rev>0)body=null
+    if(recipe===null && rev>0 && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(deleteId))body=null
     else {validate(recipe);if(recipe.id!==id)throw Error();body=JSON.stringify(recipe)}
   }catch{return reply(null,400)}
   const result=await db.prepare(`INSERT INTO versions(id,rev,body)
-    SELECT ?,?,? WHERE COALESCE((SELECT MAX(rev) FROM versions WHERE id=?),0)=?`)
-    .bind(id,rev+1,body,id,rev).run()
+    SELECT ?,?,? WHERE COALESCE((SELECT MAX(rev) FROM versions WHERE id=?),0)=?
+      AND (?=0 OR EXISTS(SELECT 1 FROM versions WHERE id=? AND rev=? AND body IS NOT NULL))`)
+    .bind(id,rev+1,body,id,rev,recipe===null?1:0,id,rev).run()
   return result.meta.changes===1?reply(rev+1):reply(null,409)
 }
 export default {async fetch(req,env){

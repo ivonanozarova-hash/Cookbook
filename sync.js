@@ -17,7 +17,17 @@ export function validate(r){
   }
 }
 export const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
-export async function reconcile(rows,base,call,choose,progress){
+export async function reconcile(rows,base,call,choose,progress,trash=[]){
+  const local=new Map(rows.map(r=>[r.id,r])), next={...base}, conflicts=[]
+  const pending=new Map(trash.filter(t=>t.pending).map(t=>[t.recipe.id,t]))
+  // Check the whole snapshot before sending even the first mutation.
+  for(const [id,entry] of Object.entries(base)){
+    if(!entry.recipe||local.has(id))continue
+    const intent=pending.get(id)
+    if(!intent||intent.rev!==entry.rev||!intent.operation){
+      throw Error('Neúplná místní sbírka. Zápis zastaven. Zvolte Doplnit z cloudu.')
+    }
+  }
   const heads=await call('')
   if(!heads||Array.isArray(heads)||typeof heads!=='object')throw Error('Chyba seznamu')
   const missing=Object.keys(heads).filter(id=>(base[id]?.rev??0)<heads[id])
@@ -34,7 +44,6 @@ export async function reconcile(rows,base,call,choose,progress){
       progress?.(downloaded.size,missing.length)
     }
   }
-  const local=new Map(rows.map(r=>[r.id,r])), next={...base}, conflicts=[]
   for(const id of new Set([...local.keys(),...Object.keys(heads),...Object.keys(base)])){
     let {rev,recipe}=base[id]||{rev:0,recipe:null}
     const current=local.get(id)??null
@@ -51,7 +60,7 @@ export async function reconcile(rows,base,call,choose,progress){
       recipe=remote.recipe
       if(dirty&&!equal(current,recipe)){
         const decision=choose?.(current,recipe)
-        if(!decision){conflicts.push(current?.title||recipe?.title);continue}
+        if(!decision||(!current&&decision!=='cloud')){conflicts.push(current?.title||recipe?.title);continue}
         if(decision==='local') {
           rev=await call('/'+id,{rev,recipe:current})
           recipe=current
@@ -61,10 +70,16 @@ export async function reconcile(rows,base,call,choose,progress){
       else local.delete(id)
     }else if(dirty){
       if(current)validate(current)
-      rev=await call('/'+id,{rev,recipe:current})
+      const change=current?{rev,recipe:current}:{rev,recipe:null,deleteId:pending.get(id).operation}
+      rev=await call('/'+id,change)
       recipe=current
     }
     next[id]={rev,recipe}
   }
-  return {rows:[...local.values()],base:next,conflicts}
+  const retained=trash.map(t=>{
+    const entry=next[t.recipe.id]
+    return t.pending && (local.has(t.recipe.id)||entry?.recipe===null)
+      ? {...t,pending:false} : t
+  })
+  return {rows:[...local.values()],base:next,conflicts,trash:retained}
 }

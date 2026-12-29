@@ -25,17 +25,24 @@ function loginPage(env){
   <meta name="viewport" content="width=device-width,initial-scale=1"><title>Přihlášení · Moje kuchařka</title>
   <style>body{margin:0;background:#fbf6ee;color:#552134;font:17px system-ui;display:grid;place-items:center;min-height:96vh}main{padding:24px}h1{font:42px Georgia}small{letter-spacing:.13em}#button{margin:32px 0}</style>
   <main><small>COOKBOOK / OSOBNÍ SBÍRKA</small><h1>Moje kuchařka.</h1>
-  <p>Přihlas se svým účtem Google.</p><div id="button"></div>
+  <p>Přihlas se svým účtem Google.</p><label><input id="personal" type="checkbox"> Moje zařízení – povolit úpravy a offline kopii</label>
+  <p>Na sdíleném zařízení nechte políčko prázdné. Recepty budou jen ke čtení po dobu 15 minut. Po použití se odhlaste.</p><div id="button"></div>
   <p id="message" role="status">Načítám přihlášení…</p><a href="/">Zkusit znovu</a></main>
   <script nonce="${scriptNonce}">
+  localStorage.setItem('cookbook.device','signed-out')
   const message=document.getElementById('message')
   window.onload=()=>{
     if(!window.google){message.textContent='Přihlášení se nepodařilo načíst.';return}
     google.accounts.id.initialize({client_id:'${env.GOOGLE_CLIENT_ID}',nonce:'${challenge}',auto_select:false,
       callback:async ({credential})=>{
         try{
-          const res=await fetch('/auth/google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential})})
-          if(res.ok)return location.replace('/')
+          const personal=document.getElementById('personal').checked
+          const until=Date.now()+(personal?604800000:900000)
+          const res=await fetch('/auth/google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential,personal})})
+          if(res.ok){
+            localStorage.setItem('cookbook.device',JSON.stringify({personal,until}))
+            return location.replace('/')
+          }
           message.textContent='Přístup zamítnut. Zkontroluj účet a zkus to znovu.'
         }catch{message.textContent='Zkontroluj připojení k internetu.'}
       }})
@@ -71,6 +78,7 @@ export async function gate(req,env,resolve){
     if(req.method!=='POST'||req.headers.get('Origin')!==origin)return result(403)
     if(pathname==='/auth/logout'){
       if(session)await env.DB.prepare('DELETE FROM sessions WHERE hash=?').bind(await digest(session)).run()
+      if(req.headers.get('Accept')==='application/json')return result(204,{'Set-Cookie':setCookie(sid,'',0)})
       return result(303,{'Set-Cookie':setCookie(sid,'',0),Location:'/'})
     }
     if(pathname!=='/auth/google'||req.headers.get('Content-Type')!=='application/json')return result(400)
@@ -78,17 +86,22 @@ export async function gate(req,env,resolve){
     const data=await req.json().catch(()=>null)
     const challenge=cookie(req,nonce)
     if(!await identity(data?.credential,env,challenge,resolve))return result(403)
-    const value=random()
+    const personal=data.personal===true
+    const age=personal?ttl:900
+    const value=(personal?'private.':'shared.')+random()
     await env.DB.batch([
       env.DB.prepare('DELETE FROM sessions WHERE expires<=?').bind(now),
       env.DB.prepare('INSERT INTO sessions(hash,owner,expires,challenge) VALUES(?,?,?,?)')
-        .bind(await digest(value),env.OWNER,now+ttl,await digest(challenge))
+        .bind(await digest(value),env.OWNER,now+age,await digest(challenge))
     ])
-    const res=result(204,{'Set-Cookie':setCookie(sid,value,ttl)})
+    const res=result(204,{'Set-Cookie':setCookie(sid,value,age)})
     res.headers.append('Set-Cookie',setCookie(nonce,'',0))
     return res
   }
   if(session && await env.DB.prepare('SELECT 1 FROM sessions WHERE hash=? AND owner=? AND expires>?')
-    .bind(await digest(session),env.OWNER,now).first())return null
+    .bind(await digest(session),env.OWNER,now).first()){
+    if(!session.startsWith('private.') && req.method!=='GET')return result(403)
+    return null
+  }
   return req.method==='GET' && ['/','/index.html'].includes(pathname)?loginPage(env):result(401)
 }

@@ -1,5 +1,5 @@
-const CACHE='cookbook-shell-v14';
-const SHELL=['./index.html','./style.css?v=7','./app.js?v=8','./manifest.webmanifest','./icon.svg','./sync.js','./migration.js'];
+const CACHE='cookbook-shell-v15';
+const SHELL=['./index.html','./style.css?v=7','./app.js?v=9','./manifest.webmanifest','./icon.svg','./sync.js','./migration.js?v=9'];
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE);

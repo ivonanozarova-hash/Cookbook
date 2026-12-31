@@ -276,7 +276,7 @@ async function init(){
     }
     setTimeout(lock,Math.min(device.until-Date.now(),604800000))
     if(shared){
-      for(const id of ['add','import','export','restore','persist','showBin','verify','migrate'])$(id).disabled=true
+      for(const id of ['add','import','export','restore','persist','showBin','verify','migrate','phoneBackup'])$(id).disabled=true
       status()
       busy=false
       await sync()
@@ -297,37 +297,57 @@ async function init(){
   }catch(e){if(!locked)$('status').textContent='Úložiště nedostupné: '+e.message}
 }
 
-import {migrate,snapshot} from './migration.js'
+import {migrate,snapshot,preflight} from './migration.js?v=9'
 let selection
-$('migrate').onchange=async e=>{
-  const files=Array.from(e.target.files)
+$('phoneBackup').onchange=$('migrate').onchange=async e=>{
+  if(shared||busy||running)return gitMessage('Počkejte na synchronizaci.')
+  $('plan').textContent=''
+  let files=Array.from(e.target.files)
   e.target.value=''
   selection=null
   if(!files.length||busy||running)return gitMessage('Počkejte na synchronizaci a vyberte složku znovu.')
   busy=true
   try{
+    if(e.target.id==='phoneBackup'){
+      if(files.length!==1||files[0].size>350000000)throw Error('Zkontrolujte velikost exportu.')
+      const data=JSON.parse(await files[0].text())
+      if(data.version!==1||!Array.isArray(data.recipes))throw Error('Neplatný export.')
+      const file=(name,value)=>({name,text:()=>JSON.stringify(value)})
+      files=[file('manifest.json',{version:1,ids:data.recipes.map(r=>r.id)}),
+        ...data.recipes.map(r=>file(r.id+'.json',r))]
+    }
     const copy=await snapshot(files)
+    const sourceIds=new Set(copy.recipes.map(r=>r.id))
+    const preserve=recipes.filter(r=>!sourceIds.has(r.id))
+    if(trash.some(t=>t.pending)||recipes.some(r=>!equal(base[r.id]?.recipe,r))||
+       Object.values(base).some(b=>b.recipe&&!recipes.some(r=>r.id===b.recipe.id))){
+      throw Error('Nejdřív dokončete synchronizaci LAB.')
+    }
+    const plan=await preflight(copy.recipes,call,preserve)
     const blob=new Blob([JSON.stringify(copy)],{type:'application/json'})
     const link=el('a')
     link.href=URL.createObjectURL(blob)
     link.download='cookbook-snapshot.json'
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),60000)
-    selection=files
-    gitMessage('Kontrola bez zápisu · '+copy.recipes.length+' receptů · bez fotografie '+copy.recipes.filter(r=>!r.photo).length+' · '+Math.ceil(blob.size/1e6)+' MB. Uložte soukromě a vyberte stažený snapshot.')
-  }catch(err){gitMessage('Kontrola selhala: '+err.message)}
+    selection={files,preserve,local:recipes}
+    $('plan').textContent='Kontrola bez zápisu · přidat '+plan.add+' · shodné '+plan.existing+' · zachovat v LAB '+preserve.length+' · '+copy.recipes.length+' receptů · bez fotografie '+copy.recipes.filter(r=>!r.photo).length+' · '+Math.ceil(blob.size/1e6)+' MB. Uložte soukromě a vyberte stažený snapshot.'
+  }catch(err){if(!locked)$('plan').textContent='Kontrola selhala. Zkontrolujte soubor a synchronizaci LAB.'}
   finally{busy=false}
 }
 $('verify').onchange=async e=>{
-  const file=e.target.files[0], files=selection
+  const file=e.target.files[0], files=selection?.files
   e.target.value=''
-  if(!files||!file||busy||running)return gitMessage('Nejprve dokončete kontrolu složky a synchronizaci.')
+  if(shared||!files||!file||busy||running)return gitMessage('Nejprve dokončete kontrolu složky a synchronizaci.')
   busy=true
   try{
     const copy=await snapshot(files)
     if(!equal(copy,JSON.parse(await file.text())))throw Error('Kopie nesouhlasí.')
-    if(!confirm('Kopie ověřena. Přenést do zkušební D1 včetně receptů bez fotografie ('+copy.recipes.filter(r=>!r.photo).length+')?'))return
-    const rows=await migrate(files,call,n=>gitMessage('Ověřeno '+n+' / 160'))
+    if(selection.local!==recipes)throw Error('Sbírka se změnila. Opakujte kontrolu.')
+    const {preserve}=selection
+    const label=preserve.length?'Zachovat v LAB „'+preserve[0].title+'“. ':''
+    if(!confirm(label+'Kopie ověřena. Přenést do zkušební D1 včetně receptů bez fotografie ('+copy.recipes.filter(r=>!r.photo).length+')?'))return
+    const rows=await migrate(files,call,n=>{if(!locked)$('plan').textContent='Ověřeno '+n+' / 160'},preserve)
     selection=null
     if(!recipes.length&&!Object.keys(base).length)await persistLocal(rows)
     scheduleSync()

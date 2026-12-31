@@ -6,7 +6,7 @@ import {generateKeyPair,SignJWT} from 'jose'
 import {gate,identity} from './auth.js'
 import worker,{api} from './worker.js'
 import {reconcile,equal} from './sync.js'
-import {migrate,snapshot} from './migration.js'
+import {migrate,snapshot,preflight} from './migration.js'
 const origin='https://example.org'
 test('Google: owner, signature, nonce, session, origin and logout',async t=>{
   assert.equal((await worker.fetch(new Request(origin),{})).status,503)
@@ -164,14 +164,19 @@ test('snapshot, broken photos, interrupted migration, offline change',async()=>{
   }
   const extra={...rows[0],id:crypto.randomUUID(),title:'Jiný'}
   db.set(extra.id,extra)
-  await assert.rejects(migrate(files,call),/jiný recept/)
+  await assert.rejects(migrate(files,call),/další recepty/)
   assert.equal(db.size,1)
-  extra.title='Test'
+  extra.title='Test 2'
   const original=structuredClone(extra)
-  await assert.rejects(migrate(files,call,n=>{if(n===3)throw Error('offline')}),/offline/)
+  await assert.rejects(migrate(files,call,undefined,[{...original,notes:'odlišné'}]),/liší/)
+  await assert.rejects(migrate(files,call,undefined,[{...original,id:crypto.randomUUID()}]),/liší/)
+  const plan=await preflight(rows,call,[original])
+  assert.equal(plan.add,160)
+  assert.equal(db.size,1)
+  await assert.rejects(migrate(files,call,n=>{if(n===3)throw Error('offline')},[original]),/offline/)
   assert.equal(db.size,4)
-  await migrate(files,call)
-  await migrate(files,call)
+  await migrate(files,call,undefined,[original])
+  await migrate(files,call,undefined,[original])
   assert.deepEqual([...db.values()],[original,...rows])
   await assert.rejects(reconcile(rows,{},async()=>{throw Error('offline')}),/offline/)
   assert.deepEqual(rows,copy.recipes)

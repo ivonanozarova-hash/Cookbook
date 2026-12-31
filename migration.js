@@ -32,26 +32,37 @@ export async function snapshot(files){
   return {version:1,recipes,checksums}
 }
 
-export async function migrate(files,call,progress=()=>{}){
-  const rows=await inspect(files)
-  const ids=rows.map(r=>r.id)
+export async function preflight(rows,call,preserve=[]){
+  const ids=new Set(rows.map(r=>r.id))
   const heads=await call('')
-  const extra=Object.keys(heads).filter(id=>!ids.includes(id))
-  if(extra.length){
-    if(extra.length!==1)throw Error('Cíl obsahuje další recepty.')
-    const {recipe}=await call('/'+extra[0])
-    if(recipe?.id!==extra[0]||recipe.title?.trim().toLowerCase()!=='test'){
-      throw Error('Cíl obsahuje jiný recept než Test.')
-    }
+  const extra=Object.keys(heads).filter(id=>!ids.has(id))
+  if(extra.length!==preserve.length||extra.length>1)throw Error('Cíl obsahuje další recepty. Zkontrolujte zálohu LAB.')
+  for(const id of extra){
+    const saved=preserve.find(r=>r.id===id)
+    const {recipe}=await call('/'+id)
+    if(!saved||!recipe||!equal(saved,recipe))throw Error('Zkušební recept se liší. Zápis zastaven.')
+    validate(recipe)
   }
+  let existing=0
+  for(const row of rows){
+    if(!Object.hasOwn(heads,row.id))continue
+    if(!equal((await call('/'+row.id)).recipe,row))throw Error('Rozdíl v cíli. Nic se nepřepíše.')
+    existing++
+  }
+  return {heads,existing,add:rows.length-existing}
+}
+
+export async function migrate(files,call,progress=()=>{},preserve=[]){
+  const rows=await inspect(files)
+  const {heads}=await preflight(rows,call,preserve)
   async function check(row){
     if(!equal((await call('/'+row.id)).recipe,row))throw Error('Rozdíl v cíli. Nic se nepřepíše.')
   }
-  for(const row of rows)if(heads[row.id])await check(row)
   for(const [i,row] of rows.entries()){
     if(!heads[row.id])await call('/'+row.id,{rev:0,recipe:row})
     await check(row)
     progress(i+1)
   }
+  for(const saved of preserve)await check(saved)
   return rows
 }

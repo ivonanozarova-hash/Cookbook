@@ -10,10 +10,10 @@ export function replay(rows){
 export async function inventory(req,db,reply){
   if(req.method!=='GET'&&(req.method!=='PUT'||req.headers.get('Origin')!==new URL(req.url).origin||
     req.headers.get('Content-Type')!=='application/json'))return reply(null,403)
+  if(+req.headers.get('Content-Length')>800000)return reply(null,413)
   const {results}=await db.prepare('SELECT * FROM inventory_events ORDER BY rev').all()
   const s=replay(results)
   if(req.method==='GET')return reply(s)
-  if(+req.headers.get('Content-Length')>800000)return reply(null,413)
   let e,body
   try{
     const bytes=await req.arrayBuffer()

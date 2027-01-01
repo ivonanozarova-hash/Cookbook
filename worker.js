@@ -4,6 +4,10 @@ import {validate} from './sync.js'
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
 export async function api(req,db){
   const {pathname,origin}=new URL(req.url)
+  if(pathname==='/api/inventory/revision'&&req.method==='GET'){
+    const last=await db.prepare('SELECT rev FROM inventory_events ORDER BY rev DESC LIMIT 1').first()
+    return reply({rev:last?.rev??0})
+  }
   if(pathname==='/api/inventory')return inventory(req,db,reply)
   if(pathname==='/api' && req.method==='GET'){
     const rows=await db.prepare('SELECT id,max(rev) as rev FROM versions GROUP BY id').all()

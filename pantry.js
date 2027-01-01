@@ -189,7 +189,7 @@ export function pantry(call,shared){
     if(!box.open||!box.isConnected||document.hidden||busy||!data)return
     const previous=data
     try{
-      const latest=await call('/inventory')
+      const latest=await call('/inventory/revision')
       if(previous===data&&latest.rev>previous.rev&&!busy)
         notice('Na jiném zařízení došlo ke změně. Před zápisem načtěte stav znovu.')
     }catch{if(box.open&&box.isConnected&&!busy)notice('Stav nelze ověřit. Zkontrolujte připojení.')}

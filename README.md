@@ -1,3 +1,5 @@
+> Vývoj 2A na dev/inventory má vlastní [návod a omezení](INVENTORY.md). Bez změn běžícího LAB.
+
 > Tato větev je zkušební verze pro Workers a D1. Postup je v [CLOUDFLARE.md](CLOUDFLARE.md). Následující návod pro GitHub Pages platí pouze pro původní main.
 
 # Cookbook

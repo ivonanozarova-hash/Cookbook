@@ -357,3 +357,6 @@ $('verify').onchange=async e=>{
 }
 
 init()
+
+import {pantry} from './pantry.js'
+if(!locked)pantry(call,shared)

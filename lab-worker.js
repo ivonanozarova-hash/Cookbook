@@ -1,10 +1,10 @@
-import {archive} from './archive.js'
+import {archive,archiveInventory} from './archive.js'
 import worker from './worker.js'
 
 const origin='https://cookbook-lab.ivonprojekt.workers.dev'
 export default {
   async scheduled(event,env){
-    await archive(env)
+    try{await archive(env)}finally{await archiveInventory(env)}
   },
   async fetch(request,env){
     const blocked=()=>new Response('Testovací prostředí není připravené.',{

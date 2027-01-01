@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {getPlatformProxy} from 'wrangler'
-import {archive} from './archive.js'
+import {archive,archiveInventory} from './archive.js'
 import {restore} from './restore-lab.mjs'
 import {config} from './staging.mjs'
 
@@ -32,6 +32,11 @@ test('interruption, complete checkpoints, offline restore and damage detection',
   for(const sql of schema.split(';').filter(s=>s.trim()))await target.prepare(sql).run()
   await assert.rejects(archive({...env,LAB_ARCHIVE:source}))
   await assert.rejects(archive({...env,COOKBOOK_ENV:'production'}))
+  for(const db of [source,target])await db.prepare(readFileSync("inventory.sql","utf8")).run()
+  await source.prepare("INSERT INTO inventory_events(rev,operation,body) VALUES(1,?,?)").bind(crypto.randomUUID(),JSON.stringify({type:"Profil",value:{}})).run()
+  assert.equal(await archiveInventory(env),1)
+  assert.equal(await archiveInventory(env),0)
+  assert.deepEqual(await source.prepare("SELECT * FROM inventory_events").first(),await target.prepare("SELECT * FROM inventory_events").first())
   const rows=Array.from({length:13},(_,i)=>({id:crypto.randomUUID(),title:'Test '+i,category:'Obědy',rating:5,servings:1,steps:'',tags:'',ingredients:'',notes:'poznámka',favorite:true,photo:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',updated:'2026'}))
   function insert(r,rev,body){return source.prepare('INSERT INTO versions(id,rev,body) VALUES(?,?,?)').bind(r.id,rev,body)}
   await source.batch(rows.map(r=>insert(r,1,JSON.stringify(r))))

@@ -1,8 +1,10 @@
+import {inventory} from './inventory-api.js'
 import {gate} from './auth.js'
 import {validate} from './sync.js'
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
 export async function api(req,db){
   const {pathname,origin}=new URL(req.url)
+  if(pathname==='/api/inventory')return inventory(req,db,reply)
   if(pathname==='/api' && req.method==='GET'){
     const rows=await db.prepare('SELECT id,max(rev) as rev FROM versions GROUP BY id').all()
     return reply(Object.fromEntries(rows.results.map(x=>[x.id,x.rev])))

@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS inventory_events (
+ rev INTEGER PRIMARY KEY CHECK(rev>0),
+ operation TEXT UNIQUE NOT NULL,
+ created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ body TEXT NOT NULL CHECK(json_valid(body))
+);

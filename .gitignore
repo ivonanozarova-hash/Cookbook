@@ -6,3 +6,6 @@ dist/
 backup/
 *.json
 !package*.json
+*.csv
+*.sqlite*
+__pycache__/

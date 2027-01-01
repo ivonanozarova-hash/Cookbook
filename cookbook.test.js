@@ -34,7 +34,7 @@ test('Google: owner, signature, nonce, session, origin and logout',async t=>{
     ...(path.startsWith('/auth/')?{method:'POST',body:JSON.stringify({personal:true,credential:token})}:{})
   })
   assert.equal((await gate(request('/api',''),env)).status,401)
-  for(const path of ['/api/'+crypto.randomUUID(),'/api/batch','/sw.js'])assert.equal((await worker.fetch(request(path,''),env)).status,401)
+  for(const path of ['/api/inventory','/api/'+crypto.randomUUID(),'/api/batch','/sw.js'])assert.equal((await worker.fetch(request(path,''),env)).status,401)
   assert.equal((await gate(request('/auth/google',nonceCookie,'https://other.example'),env,publicKey)).status,403)
   const login=await gate(request('/auth/google',nonceCookie),env,publicKey)
   assert.equal(login.status,204)
@@ -69,6 +69,7 @@ test('Google: owner, signature, nonce, session, origin and logout',async t=>{
     method:'PUT',headers:{Origin:origin,Cookie:guestCookie,'Content-Type':'application/json'},
     body:JSON.stringify({rev:0,recipe:row})
   }),env)).status,403)
+  assert.equal((await worker.fetch(new Request(origin+"/api/inventory",{method:"PUT",headers:{Cookie:guestCookie,Origin:origin}}),env)).status,403)
   const end=request('/auth/logout',guestCookie)
   end.headers.set('Accept','application/json')
   assert.equal((await gate(end,env)).status,204)

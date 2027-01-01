@@ -69,3 +69,7 @@ Obnova mimo web na důvěryhodném soukromém počítači s Node 24 a sqlite3. P
     node /cesta/ke/Cookbook/restore-lab.mjs archive.sqlite restored.json
 
 Volitelný poslední parametr je číslo dokončeného bodu through_seq. Obnova zkontroluje pořadí, SHA-256, UUID, revize, validaci aktivních i starých verzí a počet aktivních receptů. Při chybě zastaví export. Otisky chrání před náhodným poškozením, nikoli před úmyslným přepsáním databáze i otisků. JSON obsahuje aktivní recepty daného bodu. Ponechat také originál archivu pro historii. Nejprve ověřit JSON v oddělené kopii a porovnat s ruční zálohou po UUID. Přihlašovací údaje a relace nejsou součástí archivu.
+
+## 2A pouze dev/inventory
+
+[Postup pro nové schéma a archiv](INVENTORY.md). Vzdálené prostředí neměnit před schválením.

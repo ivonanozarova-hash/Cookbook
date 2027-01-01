@@ -30,3 +30,7 @@ Stav k 28. 12. 2026: soukromý manifest Cookbook-data obsahuje 160 ID receptů (
 
 ## Kritéria dokončení
 Každá fáze musí mít ověřitelné testy, soukromí, kontrolu nákladů a možnost obnovy. Změny plánovaných funkcí schvaluje vlastník. Nejdříve dokončit fázi 1; další fáze nesmějí ohrozit existující data.
+
+## 2A v samostatné větvi
+
+Lokálně implementované zásoby, profil, náhled CSV přes JSON a obnova. Zbývá ověřit izolované nasazení, skutečný snapshot, Safari a integrace. Viz [stav 2A](INVENTORY.md).

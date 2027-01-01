@@ -34,3 +34,7 @@ Budoucí entity: zásoba (jednotka, množství, expirace), plán (datum, jídlo,
 5. Přepnout až po schválení. Původní GitHub Pages a soukromou zálohu zachovat pro návrat; zabránit nekontrolovaným paralelním zápisům do dvou autoritativních zdrojů.
 
 Tento dokument je návrh, nikoli potvrzení funkčního nasazení.
+
+## Vývoj 2A
+
+[Zásoby a profil](INVENTORY.md) používají autorizované API a přehrání historie inventory_events. Plánování je návrh oddělený od versions.

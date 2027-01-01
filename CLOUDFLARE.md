@@ -52,3 +52,20 @@ Na této větvi má přednost tento postup. Původní cookbook-test a jeho D1 co
 6. Pokud dojde k chybě, pozastavit sestavení jen nového Workeru a používat předchozí náhled pro testy. Nemazat databáze. Původní aplikace se nemění.
 
 Lokální kontrola: npm run build && node staging.mjs --dry-run používá fiktivní ID. Netestuje oprávnění účtu ani vzdálenou D1. Kontrola názvu, adresy a značky v tabulce je obranou proti omylu, nenahrazuje izolaci oprávnění Cloudflare.
+
+## Záloha LAB (pouze pro dev/isolated-staging, zapnuta při sestavení)
+
+Pouze pro append-only versions bez změn rowid. Neprovádět VACUUM, ruční změny řádků ani prohazování databází. Při obnově zdroje, mezeře či porušení integrity pozastavit plán, zachovat dosavadní archiv a připravit nový. Archiv patří do stejného účtu a nenahrazuje nezávislý soukromý export. Obsahuje i starší a smazané recepty. Žádné automatické čištění. Sledovat velikost, CPU, řádky a chyby Cronu.
+
+Po schválení vytvořit samostatnou prázdnou D1 cookbook-lab-archive. Jen v ní aplikovat oba příkazy z lab-archive.sql. Sestavení LAB používá labBackup=enabled přímo v staging.mjs, build variable LAB_BACKUP má přednost. Ověřit obě ID, trigger po pěti minutách a běhy Cronu. Jedna dávka obsahuje nejvýše 12 revizí. Při větších fotkách počítat s delším doháněním. Plán kopíruje celé revize a uzavírá bod obnovy při dosažení konce historie pozorovaného na začátku dávky. Kontrola v archivu:
+
+    SELECT * FROM lab_complete_v1 ORDER BY through_seq DESC LIMIT 3;
+
+Porovnat s SELECT MAX(rowid) FROM versions v LAB. Čas posledního bodu se nemění, pokud nejsou změny. K zastavení nastavit LAB_BACKUP=disabled, znovu sestavit a zkontrolovat odstranění triggeru. Při potížích ponechat obě D1.
+
+Obnova mimo web na důvěryhodném soukromém počítači s Node 24 a sqlite3. Použít čerstvou prázdnou složku mimo Git, exportovat výhradně vlastní archiv (Cloudflare D1 export SQL), nepoužívat SQL od třetích stran. Vytvořit novou lokální databázi, nikdy neotevírat aktivní D1 pro zápis.
+
+    sqlite3 archive.sqlite < archive.sql
+    node /cesta/ke/Cookbook/restore-lab.mjs archive.sqlite restored.json
+
+Volitelný poslední parametr je číslo dokončeného bodu through_seq. Obnova zkontroluje pořadí, SHA-256, UUID, revize, validaci aktivních i starých verzí a počet aktivních receptů. Při chybě zastaví export. Otisky chrání před náhodným poškozením, nikoli před úmyslným přepsáním databáze i otisků. JSON obsahuje aktivní recepty daného bodu. Ponechat také originál archivu pro historii. Nejprve ověřit JSON v oddělené kopii a porovnat s ruční zálohou po UUID. Přihlašovací údaje a relace nejsou součástí archivu.

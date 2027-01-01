@@ -1,0 +1,14 @@
+CREATE TABLE IF NOT EXISTS lab_archive_v1 (
+  seq INTEGER PRIMARY KEY,
+  id TEXT NOT NULL,
+  rev INTEGER NOT NULL CHECK (rev > 0),
+  body TEXT,
+  saved TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  UNIQUE(id,rev)
+);
+CREATE TABLE IF NOT EXISTS lab_complete_v1 (
+  through_seq INTEGER PRIMARY KEY,
+  recipe_count INTEGER NOT NULL,
+  verified_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

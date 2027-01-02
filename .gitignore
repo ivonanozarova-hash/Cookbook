@@ -9,3 +9,4 @@ backup/
 *.csv
 *.sqlite*
 __pycache__/
+wrangler.inventory.generated.toml
